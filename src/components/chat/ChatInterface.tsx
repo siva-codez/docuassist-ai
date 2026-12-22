@@ -23,8 +23,9 @@ import {
   Check,
   Copy,
   Send,
+  ThumbsDown,
+  ThumbsUp,
   Trash2,
-  User,
 } from "lucide-react";
 import type { ChatMessage, DocumentRecord } from "@/types";
 import CitationList from "@/components/citations/CitationList";
@@ -41,6 +42,7 @@ export default function ChatInterface() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<Record<string, "up" | "down">>({});
   const [indexedDocs, setIndexedDocs] = useState<DocumentRecord[]>([]);
   const [selectedDocId, setSelectedDocId] = useState<string>("all");
   const bottomRef = useRef<HTMLDivElement | null>(null);
@@ -94,7 +96,7 @@ export default function ChatInterface() {
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error ?? `Request failed (${res.status})`);
+        throw new Error(data.error ?? "Unable to generate a response right now.");
       }
 
       setMessages((prev) => [...prev, data.message as ChatMessage]);
@@ -117,8 +119,21 @@ export default function ChatInterface() {
     }
   };
 
+  const handleFeedback = (id: string, vote: "up" | "down") => {
+    setFeedback((prev) => {
+      const current = prev[id];
+      if (current === vote) {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      }
+      return { ...prev, [id]: vote };
+    });
+  };
+
   return (
     <Stack spacing={2.5} sx={{ height: "calc(100vh - 150px)", minHeight: 520 }}>
+      {/* Document selector bar preserved directly below the AI Assistant page header */}
       <Paper
         variant="outlined"
         sx={{
@@ -160,12 +175,14 @@ export default function ChatInterface() {
           onClick={() => {
             setMessages([]);
             setError(null);
+            setFeedback({});
           }}
         >
           Clear Chat
         </Button>
       </Paper>
 
+      {/* Conversation area */}
       <Paper
         variant="outlined"
         sx={{
@@ -174,17 +191,32 @@ export default function ChatInterface() {
           p: { xs: 2, sm: 3 },
           display: "flex",
           flexDirection: "column",
-          gap: 2.5,
+          gap: 3,
         }}
       >
         {messages.length === 0 ? (
-          <Box sx={{ my: "auto", textAlign: "center", maxWidth: 600, mx: "auto" }}>
+          <Box sx={{ my: "auto", textAlign: "center", maxWidth: 560, mx: "auto" }}>
+            <Box
+              sx={{
+                width: 44,
+                height: 44,
+                borderRadius: "50%",
+                bgcolor: "primary.main",
+                color: "primary.contrastText",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                mx: "auto",
+                mb: 2,
+              }}
+            >
+              <Bot size={22} />
+            </Box>
             <Typography variant="h6" gutterBottom>
-              Ask questions about your uploaded documents
+              Hello! How can I help you with your documents today?
             </Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-              Answers are grounded in your indexed documents and include source
-              citations and excerpts.
+              Ask me anything about the document you&apos;ve selected.
             </Typography>
             <Stack
               direction="row"
@@ -207,93 +239,149 @@ export default function ChatInterface() {
         ) : (
           messages.map((msg) => {
             const isUser = msg.role === "user";
+
+            if (isUser) {
+              return (
+                <Box
+                  key={msg.id}
+                  sx={{
+                    display: "flex",
+                    justifyContent: "flex-end",
+                  }}
+                >
+                  <Box
+                    sx={{
+                      px: 2.25,
+                      py: 1.25,
+                      maxWidth: { xs: "85%", sm: "70%" },
+                      borderRadius: 3,
+                      borderBottomRightRadius: 4,
+                      bgcolor: "primary.main",
+                      color: "primary.contrastText",
+                    }}
+                  >
+                    <Typography
+                      variant="body2"
+                      sx={{ whiteSpace: "pre-wrap", lineHeight: 1.6 }}
+                    >
+                      {msg.content}
+                    </Typography>
+                  </Box>
+                </Box>
+              );
+            }
+
+            const vote = feedback[msg.id];
             return (
               <Box
                 key={msg.id}
                 sx={{
                   display: "flex",
-                  gap: 1.5,
+                  gap: 1.75,
                   alignItems: "flex-start",
-                  flexDirection: isUser ? "row-reverse" : "row",
+                  maxWidth: { xs: "100%", md: "88%" },
                 }}
               >
                 <Box
                   sx={{
-                    width: 34,
-                    height: 34,
+                    width: 32,
+                    height: 32,
                     borderRadius: "50%",
-                    bgcolor: isUser ? "primary.main" : "secondary.main",
+                    bgcolor: "secondary.main",
                     color: "primary.contrastText",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
                     flexShrink: 0,
+                    mt: 0.25,
                   }}
                 >
-                  {isUser ? <User size={18} /> : <Bot size={18} />}
+                  <Bot size={17} />
                 </Box>
 
-                <Paper
-                  variant="outlined"
-                  sx={{
-                    p: 2,
-                    maxWidth: "85%",
-                    bgcolor: isUser ? "action.hover" : "background.paper",
-                  }}
-                >
-                  <Stack
-                    direction="row"
-                    justifyContent="space-between"
-                    alignItems="center"
-                    spacing={2}
-                    sx={{ mb: 0.75 }}
+                <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                  <Box
+                    sx={{
+                      "& p": {
+                        mt: 0,
+                        mb: 1.25,
+                        fontSize: "0.95rem",
+                        lineHeight: 1.7,
+                      },
+                      "& p:last-child": { mb: 0 },
+                      "& ul, & ol": {
+                        pl: 2.5,
+                        my: 1,
+                        fontSize: "0.95rem",
+                        lineHeight: 1.7,
+                      },
+                      "& li": { mb: 0.5 },
+                      "& code": {
+                        px: 0.6,
+                        py: 0.2,
+                        borderRadius: 1,
+                        bgcolor: "action.selected",
+                        fontSize: "0.85rem",
+                      },
+                    }}
                   >
-                    <Typography variant="caption" fontWeight={700}>
-                      {isUser ? "You" : "DocuMind Assistant"}
-                    </Typography>
-                    {!isUser && (
-                      <Tooltip title={copiedId === msg.id ? "Copied" : "Copy answer"}>
-                        <IconButton
-                          size="small"
-                          onClick={() => void handleCopy(msg.id, msg.content)}
-                        >
-                          {copiedId === msg.id ? (
-                            <Check size={14} />
-                          ) : (
-                            <Copy size={14} />
-                          )}
-                        </IconButton>
-                      </Tooltip>
-                    )}
-                  </Stack>
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                      {msg.content}
+                    </ReactMarkdown>
+                  </Box>
 
-                  {isUser ? (
-                    <Typography variant="body2">{msg.content}</Typography>
-                  ) : (
-                    <Box
-                      sx={{
-                        "& p": { mt: 0, mb: 1, fontSize: "0.92rem", lineHeight: 1.6 },
-                        "& ul, & ol": { pl: 2.5, my: 1, fontSize: "0.92rem" },
-                        "& li": { mb: 0.5 },
-                        "& code": {
-                          px: 0.6,
-                          py: 0.2,
-                          borderRadius: 1,
-                          bgcolor: "action.selected",
-                          fontSize: "0.84rem",
-                        },
-                      }}
-                    >
-                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                        {msg.content}
-                      </ReactMarkdown>
-                    </Box>
-                  )}
-
-                  {!isUser && msg.citations && msg.citations.length > 0 && (
+                  {msg.citations && msg.citations.length > 0 && (
                     <CitationList citations={msg.citations} />
                   )}
-                </Paper>
+
+                  <Stack
+                    direction="row"
+                    spacing={0.5}
+                    alignItems="center"
+                    sx={{ mt: 1 }}
+                  >
+                    <Tooltip title={copiedId === msg.id ? "Copied" : "Copy answer"}>
+                      <IconButton
+                        size="small"
+                        aria-label="Copy answer"
+                        onClick={() => void handleCopy(msg.id, msg.content)}
+                        sx={{ color: "text.secondary" }}
+                      >
+                        {copiedId === msg.id ? (
+                          <Check size={15} />
+                        ) : (
+                          <Copy size={15} />
+                        )}
+                      </IconButton>
+                    </Tooltip>
+
+                    <Tooltip title="Helpful">
+                      <IconButton
+                        size="small"
+                        aria-label="Thumbs up"
+                        onClick={() => handleFeedback(msg.id, "up")}
+                        sx={{
+                          color: vote === "up" ? "primary.main" : "text.secondary",
+                        }}
+                      >
+                        <ThumbsUp size={15} />
+                      </IconButton>
+                    </Tooltip>
+
+                    <Tooltip title="Not helpful">
+                      <IconButton
+                        size="small"
+                        aria-label="Thumbs down"
+                        onClick={() => handleFeedback(msg.id, "down")}
+                        sx={{
+                          color: vote === "down" ? "error.main" : "text.secondary",
+                        }}
+                      >
+                        <ThumbsDown size={15} />
+                      </IconButton>
+                    </Tooltip>
+                  </Stack>
+                </Box>
               </Box>
             );
           })
@@ -301,9 +389,24 @@ export default function ChatInterface() {
 
         {loading && (
           <Stack direction="row" spacing={1.5} alignItems="center">
-            <CircularProgress size={18} />
+            <Box
+              sx={{
+                width: 32,
+                height: 32,
+                borderRadius: "50%",
+                bgcolor: "secondary.main",
+                color: "primary.contrastText",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                flexShrink: 0,
+              }}
+            >
+              <Bot size={17} />
+            </Box>
+            <CircularProgress size={16} />
             <Typography variant="body2" color="text.secondary">
-              Searching documents and generating grounded answer...
+              Thinking...
             </Typography>
           </Stack>
         )}
@@ -316,6 +419,7 @@ export default function ChatInterface() {
         </Alert>
       )}
 
+      {/* Bottom rounded composer */}
       <Paper
         component="form"
         variant="outlined"
@@ -323,23 +427,41 @@ export default function ChatInterface() {
           e.preventDefault();
           void sendQuestion();
         }}
-        sx={{ p: 1.5, display: "flex", gap: 1.5, alignItems: "center" }}
+        sx={{
+          p: 1,
+          pl: 2,
+          borderRadius: 4,
+          display: "flex",
+          gap: 1,
+          alignItems: "flex-end",
+        }}
       >
         <TextField
           fullWidth
-          size="small"
-          placeholder="Ask a question about your uploaded documents..."
+          multiline
+          maxRows={4}
+          variant="standard"
+          placeholder="Ask a question about your documents..."
           value={input}
           onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              void sendQuestion();
+            }
+          }}
           disabled={loading}
+          InputProps={{ disableUnderline: true }}
+          sx={{ py: 0.75 }}
         />
         <Button
           type="submit"
           variant="contained"
           disabled={!input.trim() || loading}
           endIcon={<Send size={16} />}
+          sx={{ borderRadius: 3, px: 2.25, py: 0.9, flexShrink: 0 }}
         >
-          Ask
+          Send
         </Button>
       </Paper>
     </Stack>

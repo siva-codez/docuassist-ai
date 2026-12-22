@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCurrentUserId } from "@/lib/utils/auth";
+import { requireAuthenticatedUser, UnauthorizedError } from "@/lib/utils/auth";
 import { logger } from "@/lib/utils/logger";
 import { apiRateLimiter } from "@/lib/utils/rate-limit";
 import { DocumentService } from "@/services/document.service";
@@ -7,9 +7,9 @@ import type { DocumentRecord } from "@/types";
 
 export async function GET(request: Request) {
   try {
-    const userId = getCurrentUserId(request);
+    const user = requireAuthenticatedUser(request);
     const service = new DocumentService();
-    const documents = await service.listDocuments(userId);
+    const documents = await service.listDocuments(user.userId);
 
     const stats = {
       total: documents.length,
@@ -24,6 +24,9 @@ export async function GET(request: Request) {
 
     return NextResponse.json({ documents, stats }, { status: 200 });
   } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      return NextResponse.json({ error: error.message }, { status: 401 });
+    }
     logger.error("Failed to list documents", { error });
     return NextResponse.json(
       { error: "Unable to list documents." },
@@ -34,7 +37,8 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const userId = getCurrentUserId(request);
+    const user = requireAuthenticatedUser(request);
+    const userId = user.userId;
     const rate = apiRateLimiter.check(`upload:${userId}`);
     if (!rate.allowed) {
       return NextResponse.json(
@@ -82,6 +86,9 @@ export async function POST(request: Request) {
     const status = uploaded.length > 0 ? 201 : 400;
     return NextResponse.json({ documents: uploaded, errors }, { status });
   } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      return NextResponse.json({ error: error.message }, { status: 401 });
+    }
     logger.error("Upload request failed", { error });
     return NextResponse.json(
       { error: "Document upload failed." },

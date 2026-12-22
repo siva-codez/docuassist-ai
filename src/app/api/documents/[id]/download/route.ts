@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCurrentUserId } from "@/lib/utils/auth";
+import { requireAuthenticatedUser, UnauthorizedError } from "@/lib/utils/auth";
 import { logger } from "@/lib/utils/logger";
 import { assertSafePathSegment } from "@/lib/validation/schemas";
 import { DocumentService } from "@/services/document.service";
@@ -9,14 +9,14 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const user = requireAuthenticatedUser(request);
     const { id } = await context.params;
     const safeId = assertSafePathSegment(id, "documentId");
-    const userId = getCurrentUserId(request);
     const url = new URL(request.url);
     const preview = url.searchParams.get("preview") === "1";
 
     const service = new DocumentService();
-    const result = await service.downloadDocument(userId, safeId);
+    const result = await service.downloadDocument(user.userId, safeId);
     if (!result) {
       return NextResponse.json({ error: "Document not found." }, { status: 404 });
     }
@@ -32,6 +32,9 @@ export async function GET(
       },
     });
   } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      return NextResponse.json({ error: error.message }, { status: 401 });
+    }
     logger.error("Failed to download document", { error });
     return NextResponse.json(
       { error: "Unable to download document." },

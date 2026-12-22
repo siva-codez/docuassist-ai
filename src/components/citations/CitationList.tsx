@@ -1,106 +1,125 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Box,
-  Chip,
-  Collapse,
-  Paper,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   Stack,
   Typography,
 } from "@mui/material";
-import { ChevronDown, ChevronUp, FileText } from "lucide-react";
+import { ArrowRight, FileText } from "lucide-react";
 import type { Citation } from "@/types";
 
 export default function CitationList({ citations }: { citations: Citation[] }) {
-  const [expanded, setExpanded] = useState(true);
+  const [previewDoc, setPreviewDoc] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
 
-  if (!citations || citations.length === 0) {
+  const uniqueSources = useMemo(() => {
+    const seen = new Map<string, Citation>();
+    for (const c of citations ?? []) {
+      if (!seen.has(c.documentId)) {
+        seen.set(c.documentId, c);
+      }
+    }
+    return Array.from(seen.values());
+  }, [citations]);
+
+  if (uniqueSources.length === 0) {
     return null;
   }
 
   return (
-    <Box sx={{ mt: 2 }}>
-      <Box
-        onClick={() => setExpanded((prev) => !prev)}
-        sx={{
-          display: "inline-flex",
-          alignItems: "center",
-          gap: 0.75,
-          cursor: "pointer",
-          color: "text.secondary",
-          mb: 1,
-        }}
-      >
-        <Typography variant="caption" fontWeight={700}>
-          Sources &amp; Citations ({citations.length})
-        </Typography>
-        {expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-      </Box>
-
-      <Collapse in={expanded}>
-        <Stack spacing={1.25}>
-          {citations.map((citation, idx) => (
-            <Paper
-              key={`${citation.documentId}-${idx}`}
-              variant="outlined"
-              sx={{ p: 1.5, bgcolor: "background.default" }}
+    <>
+      <Stack spacing={0.75} sx={{ mt: 1.5, pt: 1.25, borderTop: "1px solid", borderColor: "divider" }}>
+        {uniqueSources.map((source) => {
+          const isImage = /\.(png|jpe?g|webp)$/i.test(source.documentName);
+          return (
+            <Box
+              key={source.documentId}
+              sx={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                flexWrap: "wrap",
+                gap: 1,
+              }}
             >
-              <Stack
-                direction="row"
-                spacing={1}
-                alignItems="center"
-                justifyContent="space-between"
-                flexWrap="wrap"
-                sx={{ mb: 0.75 }}
-              >
-                <Stack direction="row" spacing={1} alignItems="center">
-                  <FileText size={14} />
-                  <Typography variant="caption" fontWeight={700}>
-                    [{idx + 1}] {citation.documentName}
-                  </Typography>
-                </Stack>
-                <Stack direction="row" spacing={0.75}>
-                  {citation.pageNumber !== undefined && (
-                    <Chip size="small" label={`Page ${citation.pageNumber}`} />
-                  )}
-                  {citation.chunkIndex !== undefined && (
-                    <Chip size="small" label={`Chunk ${citation.chunkIndex + 1}`} />
-                  )}
-                  {citation.score !== undefined && (
-                    <Chip
-                      size="small"
-                      variant="outlined"
-                      label={`Score ${citation.score}`}
-                    />
-                  )}
-                </Stack>
+              <Stack direction="row" spacing={0.75} alignItems="center">
+                <FileText size={14} style={{ opacity: 0.7 }} />
+                <Typography variant="caption" color="text.secondary" fontWeight={500}>
+                  Source: {source.documentName}
+                  {source.pageNumber !== undefined ? ` (p. ${source.pageNumber})` : ""}
+                </Typography>
               </Stack>
 
-              <Typography
-                variant="body2"
-                color="text.secondary"
-                sx={{ fontSize: "0.82rem", lineHeight: 1.5 }}
+              <Button
+                size="small"
+                variant="text"
+                endIcon={<ArrowRight size={13} />}
+                onClick={() =>
+                  setPreviewDoc({
+                    id: source.documentId,
+                    name: source.documentName,
+                  })
+                }
+                sx={{
+                  py: 0.25,
+                  px: 1,
+                  minHeight: 0,
+                  fontSize: "0.75rem",
+                  color: "primary.main",
+                }}
               >
-                &ldquo;{citation.excerpt}&rdquo;
-              </Typography>
+                View source
+              </Button>
 
-              <Typography
-                variant="caption"
-                color="text.disabled"
-                sx={{ display: "block", mt: 0.75, wordBreak: "break-all" }}
-              >
-                ID: {citation.documentId}
-                {citation.s3Uri
-                  ? ` • ${citation.s3Uri}`
-                  : citation.sourceLocation
-                    ? ` • ${citation.sourceLocation}`
-                    : ""}
-              </Typography>
-            </Paper>
-          ))}
-        </Stack>
-      </Collapse>
-    </Box>
+              {previewDoc?.id === source.documentId && (
+                <Dialog
+                  open
+                  onClose={() => setPreviewDoc(null)}
+                  maxWidth="md"
+                  fullWidth
+                >
+                  <DialogTitle>{previewDoc.name}</DialogTitle>
+                  <DialogContent dividers>
+                    <Box sx={{ minHeight: 360 }}>
+                      {isImage ? (
+                        <Box
+                          component="img"
+                          src={`/api/documents/${previewDoc.id}/download?preview=1`}
+                          alt={previewDoc.name}
+                          sx={{
+                            maxWidth: "100%",
+                            maxHeight: 500,
+                            display: "block",
+                            mx: "auto",
+                          }}
+                        />
+                      ) : (
+                        <Box
+                          component="iframe"
+                          src={`/api/documents/${previewDoc.id}/download?preview=1`}
+                          title={previewDoc.name}
+                          sx={{ width: "100%", height: 480, border: 0 }}
+                        />
+                      )}
+                    </Box>
+                  </DialogContent>
+                  <DialogActions>
+                    <Button onClick={() => setPreviewDoc(null)}>Close</Button>
+                  </DialogActions>
+                </Dialog>
+              )}
+            </Box>
+          );
+        })}
+      </Stack>
+    </>
   );
 }

@@ -10,10 +10,7 @@ const envSchema = z.object({
   AI_PROVIDER: z.enum(["local", "bedrock"]).default("local"),
   INGESTION_PROVIDER: z.enum(["local", "bedrock"]).default("local"),
   LOCAL_STORAGE_DIR: z.string().min(1).default(".local-data"),
-  DEMO_USER_ID: z
-    .string()
-    .regex(/^[a-zA-Z0-9_-]+$/)
-    .default("demo-user"),
+  AUTH_SECRET: z.string().optional().default(""),
   MAX_UPLOAD_SIZE_MB: z.coerce.number().min(1).max(100).default(20),
   AWS_REGION: z.string().default("us-east-1"),
   DOCUMENTS_BUCKET: z.string().optional().default(""),
@@ -38,7 +35,7 @@ export function getConfig(forceReload = false): AppConfig {
     AI_PROVIDER: process.env.AI_PROVIDER || undefined,
     INGESTION_PROVIDER: process.env.INGESTION_PROVIDER || undefined,
     LOCAL_STORAGE_DIR: process.env.LOCAL_STORAGE_DIR || undefined,
-    DEMO_USER_ID: process.env.DEMO_USER_ID || undefined,
+    AUTH_SECRET: process.env.AUTH_SECRET || undefined,
     MAX_UPLOAD_SIZE_MB: process.env.MAX_UPLOAD_SIZE_MB || undefined,
     AWS_REGION: process.env.AWS_REGION || undefined,
     DOCUMENTS_BUCKET: process.env.DOCUMENTS_BUCKET || undefined,

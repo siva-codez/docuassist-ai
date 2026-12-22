@@ -24,7 +24,7 @@ export async function GET() {
         bedrockModelArn: Boolean(cfg.BEDROCK_MODEL_ARN),
       },
       limitations: {
-        auth: "Demo mode scopes requests to DEMO_USER_ID; integrate Cognito/OIDC before multi-user production exposure.",
+        auth: "Server-side signed HttpOnly session auth isolates users; integrate Cognito/OIDC and persistent DB/S3 for multi-instance scale.",
         imageOcr:
           "Images (.png, .jpg, .jpeg, .webp) are stored with an OCR extension point; visual Q&A and OCR are not enabled in local mode.",
       },

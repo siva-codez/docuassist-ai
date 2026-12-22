@@ -56,6 +56,12 @@ export class BedrockRagProvider implements AiProvider {
             retrievalConfiguration: {
               vectorSearchConfiguration: {
                 numberOfResults: 5,
+                filter: {
+                  equals: {
+                    key: "userId",
+                    value: params.userId,
+                  },
+                },
               },
             },
           },
@@ -64,14 +70,26 @@ export class BedrockRagProvider implements AiProvider {
     );
 
     const citations: Citation[] = [];
+    const expectedPrefix = `documents/users/${params.userId}/`;
     for (const citation of response.citations ?? []) {
       for (const ref of citation.retrievedReferences ?? []) {
         const s3Uri = ref.location?.s3Location?.uri;
+        if (s3Uri && !s3Uri.includes(expectedPrefix)) {
+          continue;
+        }
         const uriParts = s3Uri ? s3Uri.split("/") : [];
         const documentName =
           uriParts[uriParts.length - 1] || "Bedrock Source Document";
         const documentId =
           uriParts.length >= 2 ? uriParts[uriParts.length - 2] : s3Uri ?? "bedrock";
+
+        if (
+          params.documentIds &&
+          params.documentIds.length > 0 &&
+          !params.documentIds.includes(documentId)
+        ) {
+          continue;
+        }
 
         const pageMeta = ref.metadata?.["x-amz-bedrock-kb-document-page-number"];
         const pageNumber =

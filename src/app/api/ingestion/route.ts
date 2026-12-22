@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCurrentUserId } from "@/lib/utils/auth";
+import { requireAuthenticatedUser, UnauthorizedError } from "@/lib/utils/auth";
 import { logger } from "@/lib/utils/logger";
 import {
   assertSafePathSegment,
@@ -9,6 +9,7 @@ import { IngestionService } from "@/services/ingestion.service";
 
 export async function POST(request: Request) {
   try {
+    const user = requireAuthenticatedUser(request);
     const body = await request.json();
     const parsed = ingestionTriggerSchema.safeParse(body);
     if (!parsed.success) {
@@ -19,9 +20,8 @@ export async function POST(request: Request) {
     }
 
     const safeDocId = assertSafePathSegment(parsed.data.documentId, "documentId");
-    const userId = getCurrentUserId(request);
     const service = new IngestionService();
-    const result = await service.reindexDocument(userId, safeDocId);
+    const result = await service.reindexDocument(user.userId, safeDocId);
 
     if (!result) {
       return NextResponse.json({ error: "Document not found." }, { status: 404 });
@@ -29,6 +29,9 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ job: result }, { status: 200 });
   } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      return NextResponse.json({ error: error.message }, { status: 401 });
+    }
     logger.error("Ingestion trigger failed", { error });
     return NextResponse.json(
       { error: "Unable to trigger ingestion." },

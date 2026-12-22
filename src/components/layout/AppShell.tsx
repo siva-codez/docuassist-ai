@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   AppBar,
   Box,
+  Button,
+  CircularProgress,
   Divider,
   Drawer,
   IconButton,
@@ -28,6 +30,7 @@ import {
   Sun,
   Moon,
   Sparkles,
+  LogOut,
 } from "lucide-react";
 import { useThemeMode } from "./ThemeRegistry";
 
@@ -40,12 +43,84 @@ const NAV_ITEMS = [
   { label: "Settings", href: "/settings", icon: Settings },
 ];
 
+interface AuthUser {
+  id: string;
+  email: string;
+  name: string;
+}
+
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("md"));
   const [mobileOpen, setMobileOpen] = useState(false);
   const { mode, toggleMode } = useThemeMode();
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+
+  const isAuthRoute = pathname === "/login";
+
+  useEffect(() => {
+    if (isAuthRoute) {
+      setAuthChecked(true);
+      return;
+    }
+
+    let cancelled = false;
+    setAuthChecked(false);
+
+    fetch("/api/auth/me")
+      .then(async (res) => {
+        if (!res.ok) {
+          throw new Error("Unauthenticated");
+        }
+        return (await res.json()) as { user: AuthUser };
+      })
+      .then((data) => {
+        if (!cancelled) {
+          setUser(data.user);
+          setAuthChecked(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setUser(null);
+          setAuthChecked(true);
+          router.replace("/login");
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthRoute, pathname, router]);
+
+  const handleLogout = async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+    setUser(null);
+    router.replace("/login");
+  };
+
+  if (isAuthRoute) {
+    return <>{children}</>;
+  }
+
+  if (!authChecked || !user) {
+    return (
+      <Box
+        sx={{
+          minHeight: "100vh",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          bgcolor: "background.default",
+        }}
+      >
+        <CircularProgress />
+      </Box>
+    );
+  }
 
   const drawerContent = (
     <Box
@@ -81,7 +156,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </Box>
         <Box>
           <Typography variant="subtitle1" fontWeight={700} lineHeight={1.2}>
-            AskPDF AI
+            DocuMind AI
           </Typography>
           <Typography variant="caption" color="text.secondary">
             RAG Document Assistant
@@ -174,7 +249,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             </Typography>
           </Box>
 
-          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
+            <Typography
+              variant="body2"
+              color="text.secondary"
+              sx={{ display: { xs: "none", sm: "inline" } }}
+            >
+              {user.name}
+            </Typography>
             <Tooltip
               title={mode === "light" ? "Switch to dark mode" : "Switch to light mode"}
             >
@@ -186,6 +268,15 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 {mode === "light" ? <Moon size={18} /> : <Sun size={18} />}
               </IconButton>
             </Tooltip>
+            <Button
+              size="small"
+              variant="outlined"
+              color="inherit"
+              startIcon={<LogOut size={15} />}
+              onClick={() => void handleLogout()}
+            >
+              Sign Out
+            </Button>
           </Box>
         </Toolbar>
       </AppBar>

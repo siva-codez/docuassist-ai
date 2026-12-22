@@ -1,22 +1,35 @@
-import { getConfig } from "@/lib/config/env";
+import {
+  extractSessionTokenFromRequest,
+  verifySessionToken,
+} from "@/lib/auth/session";
+import type { SessionPayload } from "@/lib/auth/types";
+
+export class UnauthorizedError extends Error {
+  readonly status = 401;
+  constructor(message = "Authentication required.") {
+    super(message);
+    this.name = "UnauthorizedError";
+  }
+}
 
 /**
- * Resolves the active user ID for the current request.
- *
- * SECURITY LIMITATION (Demo Mode):
- * In local/demo mode without an external identity provider (e.g., Amazon Cognito,
- * Auth0, or OIDC via ALB), requests are scoped to the configured DEMO_USER_ID.
- * Do not expose this unauthenticated pattern to the public internet in production.
+ * Verifies the signed HttpOnly session cookie on the incoming request.
+ * Never trusts frontend-supplied user IDs, headers, query params, or localStorage.
  */
-export function getCurrentUserId(request?: Request): string {
-  const cfg = getConfig();
-  const headerUser = request?.headers.get("x-demo-user-id")?.trim();
-  if (
-    cfg.APP_ENV === "test" &&
-    headerUser &&
-    /^[a-zA-Z0-9_-]+$/.test(headerUser)
-  ) {
-    return headerUser;
+export function getAuthenticatedUser(request: Request): SessionPayload | null {
+  const token = extractSessionTokenFromRequest(request);
+  if (!token) return null;
+  return verifySessionToken(token);
+}
+
+/**
+ * Requires an authenticated server-side session and returns the verified user payload.
+ * Throws UnauthorizedError (401) if unauthenticated or expired.
+ */
+export function requireAuthenticatedUser(request: Request): SessionPayload {
+  const session = getAuthenticatedUser(request);
+  if (!session) {
+    throw new UnauthorizedError("Authentication required. Please sign in.");
   }
-  return cfg.DEMO_USER_ID;
+  return session;
 }
