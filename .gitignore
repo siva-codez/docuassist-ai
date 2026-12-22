@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+infra/node_modules/
+
+# Next.js build outputs
+.next/
+out/
+build/
+next-env.d.ts
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# Local development storage and indexes
+.local-data/
+
+# AWS CDK outputs
+infra/cdk.out/
+infra/*.js
+infra/*.d.ts
+!infra/jest.config.js
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+coverage/

@@ -1,0 +1,17 @@
+.git
+.github
+.local-data
+.env
+.env.*
+!.env.example
+node_modules
+.next
+out
+build
+coverage
+infra
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+README.md
