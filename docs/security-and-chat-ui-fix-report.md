@@ -8,18 +8,14 @@
 
 ---
 
-## 2. Authentication Approach
+## 2. Per-Visitor Session Isolation (Zero-Login Flow)
 
-Implemented server-side user registration, login, logout, and signed session verification without relying on frontend-supplied user IDs:
+Removed login/registration screens while enforcing strict per-user document isolation using server-issued signed `HttpOnly` visitor session cookies:
 
-- **User Store (`src/lib/auth/user-store.ts`):** `LocalUserStore` creates accounts with unique UUIDs, per-user random 16-byte salts, `crypto.scryptSync` password hashing, and `crypto.timingSafeEqual` verification.
-- **Signed `HttpOnly` Sessions (`src/lib/auth/session.ts`):** Issues HMAC-SHA256 signed session tokens (`documind_session`) with 7-day expiration (`exp`), stored in `HttpOnly`, `SameSite=Lax`, `Secure` (in `production`) cookies using server-side `AUTH_SECRET`.
-- **Auth API Routes:**
-  - `POST /api/auth/register`
-  - `POST /api/auth/login`
-  - `POST /api/auth/logout`
-  - `GET /api/auth/me`
-- **Auth UI & Route Guard:** Added `/login` (`src/app/login/page.tsx`) and updated `src/components/layout/AppShell.tsx` to verify `/api/auth/me`, redirect unauthenticated visitors to `/login`, and provide a **Sign Out** button.
+- **Automatic Server-Side Visitor Identity (`src/lib/auth/session.ts` & `src/lib/utils/auth.ts`):**
+  - When a new browser visits the app (`GET /api/documents`, `POST /api/documents`, or `POST /api/chat`), `resolveOrCreateVisitorSession` generates a unique `userId` (`usr_<uuid>`) and signs it with HMAC-SHA256 (`AUTH_SECRET`) into an `HttpOnly`, `SameSite=Lax`, `Secure` (in `production`) cookie (`documind_session`).
+  - Frontend-supplied user IDs, headers, or tampered cookies are never trusted.
+- **Direct Document/Ingestion Endpoints:** `GET/DELETE /api/documents/[id]`, `GET /api/documents/[id]/download`, `POST /api/ingestion`, and `GET /api/ingestion/[jobId]` call `requireAuthenticatedUser(request)` and return `401 Unauthorized` when a valid signed session cookie is missing or forged.
 
 ---
 

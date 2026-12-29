@@ -3,7 +3,6 @@ import os from "os";
 import path from "path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { GET as getHealth } from "@/app/api/health/route";
-import { POST as registerUser } from "@/app/api/auth/register/route";
 import { GET as listDocs, POST as uploadDocs } from "@/app/api/documents/route";
 import { DELETE as deleteDoc } from "@/app/api/documents/[id]/route";
 import { POST as postChat } from "@/app/api/chat/route";
@@ -47,21 +46,7 @@ describe("API Route Handlers", () => {
     });
   });
 
-  it("authenticated POST /api/documents, GET /api/documents, POST /api/chat, and DELETE /api/documents/[id] work end-to-end", async () => {
-    const regRes = await registerUser(
-      new Request("http://localhost/api/auth/register", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: "API Test User",
-          email: "apitest@example.com",
-          password: "StrongPassword123!",
-        }),
-      })
-    );
-    expect(regRes.status).toBe(201);
-    const cookie = extractCookieHeader(regRes);
-
+  it("auto-provisioned visitor session POST /api/documents, GET /api/documents, POST /api/chat, and DELETE /api/documents/[id] work end-to-end", async () => {
     const form = new FormData();
     const file = new File(
       ["ECS Fargate runs the Next.js container behind an Application Load Balancer."],
@@ -73,11 +58,11 @@ describe("API Route Handlers", () => {
     const uploadRes = await uploadDocs(
       new Request("http://localhost/api/documents", {
         method: "POST",
-        headers: { Cookie: cookie },
         body: form,
       })
     );
     expect(uploadRes.status).toBe(201);
+    const cookie = extractCookieHeader(uploadRes);
     const uploadJson = await uploadRes.json();
     expect(uploadJson.documents).toHaveLength(1);
     const docId = uploadJson.documents[0].id as string;

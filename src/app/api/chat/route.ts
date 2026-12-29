@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
-import { requireAuthenticatedUser, UnauthorizedError } from "@/lib/utils/auth";
+import {
+  attachVisitorCookie,
+  resolveOrCreateVisitorSession,
+} from "@/lib/utils/auth";
 import { logger } from "@/lib/utils/logger";
 import { apiRateLimiter } from "@/lib/utils/rate-limit";
 import { chatRequestSchema } from "@/lib/validation/schemas";
@@ -8,8 +11,8 @@ import { DocumentService } from "@/services/document.service";
 
 export async function POST(request: Request) {
   try {
-    const user = requireAuthenticatedUser(request);
-    const rate = apiRateLimiter.check(`chat:${user.userId}`);
+    const { session, newToken } = resolveOrCreateVisitorSession(request);
+    const rate = apiRateLimiter.check(`chat:${session.userId}`);
     if (!rate.allowed) {
       return NextResponse.json(
         { error: "Rate limit exceeded. Please wait before sending more questions." },
@@ -29,7 +32,7 @@ export async function POST(request: Request) {
     let scopedDocumentIds = parsed.data.documentIds;
     if (scopedDocumentIds && scopedDocumentIds.length > 0) {
       const docService = new DocumentService();
-      const ownedDocs = await docService.listDocuments(user.userId);
+      const ownedDocs = await docService.listDocuments(session.userId);
       const ownedSet = new Set(ownedDocs.map((d) => d.id));
       const unauthorized = scopedDocumentIds.some((id) => !ownedSet.has(id));
       if (unauthorized) {
@@ -43,17 +46,15 @@ export async function POST(request: Request) {
 
     const service = new ChatService();
     const message = await service.askQuestion({
-      userId: user.userId,
+      userId: session.userId,
       question: parsed.data.question,
       history: parsed.data.history,
       documentIds: scopedDocumentIds,
     });
 
-    return NextResponse.json({ message }, { status: 200 });
+    const res = NextResponse.json({ message }, { status: 200 });
+    return attachVisitorCookie(res, newToken);
   } catch (error) {
-    if (error instanceof UnauthorizedError) {
-      return NextResponse.json({ error: error.message }, { status: 401 });
-    }
     logger.error("Chat API error", { error });
     return NextResponse.json(
       { error: "Failed to generate response." },

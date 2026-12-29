@@ -1,10 +1,10 @@
 import crypto from "crypto";
 import { getConfig } from "@/lib/config/env";
 import { logger } from "@/lib/utils/logger";
-import type { PublicUser, SessionPayload } from "./types";
+import type { SessionPayload } from "./types";
 
 export const SESSION_COOKIE_NAME = "documind_session";
-const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
+const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days
 
 let ephemeralRuntimeSecret: string | null = null;
 
@@ -18,7 +18,7 @@ function getSessionSecret(): string {
     ephemeralRuntimeSecret = crypto.randomBytes(32).toString("hex");
     if (cfg.APP_ENV === "production") {
       logger.warn(
-        "AUTH_SECRET is not configured; using an ephemeral runtime secret. Set AUTH_SECRET (32+ chars) in production so sessions persist across restarts."
+        "AUTH_SECRET is not configured; using an ephemeral runtime secret. Set AUTH_SECRET (32+ chars) in production so visitor sessions persist across restarts."
       );
     }
   }
@@ -34,12 +34,13 @@ function base64UrlDecode(input: string): string {
   return Buffer.from(input, "base64url").toString("utf-8");
 }
 
-export function createSessionToken(user: PublicUser): string {
+export function createVisitorSession(): {
+  payload: SessionPayload;
+  token: string;
+} {
   const now = Math.floor(Date.now() / 1000);
   const payload: SessionPayload = {
-    userId: user.id,
-    email: user.email,
-    name: user.name,
+    userId: `usr_${crypto.randomUUID()}`,
     iat: now,
     exp: now + SESSION_TTL_SECONDS,
   };
@@ -50,7 +51,7 @@ export function createSessionToken(user: PublicUser): string {
     .update(encodedPayload)
     .digest("base64url");
 
-  return `${encodedPayload}.${signature}`;
+  return { payload, token: `${encodedPayload}.${signature}` };
 }
 
 export function verifySessionToken(token: string): SessionPayload | null {
@@ -77,7 +78,7 @@ export function verifySessionToken(token: string): SessionPayload | null {
     const now = Math.floor(Date.now() / 1000);
     if (
       !parsed.userId ||
-      !parsed.email ||
+      !/^[a-zA-Z0-9_-]+$/.test(parsed.userId) ||
       typeof parsed.exp !== "number" ||
       parsed.exp <= now
     ) {
